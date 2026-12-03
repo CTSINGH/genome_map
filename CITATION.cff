@@ -7,8 +7,8 @@ abstract: >-
   strand, GC skew and GC content) from Prokka or Bakta GenBank annotations
   in a single command, producing publication-ready PNG, SVG or PDF figures.
 authors:
-  - family-names: Chingtham
-    given-names: Thanil Singh
+  - family-names: Singh
+    given-names: Chingtham Thanil
     orcid: "https://orcid.org/0009-0002-7879-4384"
     affiliation: "Institute of Advanced Study in Science and Technology, Guwahati, Assam, India-781025"
   - family-names: Khan

@@ -68,7 +68,7 @@ Ordering contigs against a closed reference first (for example with [RagTag](htt
 
 If you use `genome_map` in a publication, please cite:
 
-> Chingtham TS, Khan MR (2026). *genome_map: Proksee/CGView-style circular genome maps from GenBank files* (v1.0.0). Zenodo. https://doi.org/10.5281/zenodo.24769504
+> Singh CT, Khan MR (2026). *genome_map: Proksee/CGView-style circular genome maps from GenBank files* (v1.0.0). Zenodo. https://doi.org/10.5281/zenodo.24769504
 
 The DOI above refers to v1.0.0. To refer to the latest version, use https://doi.org/10.5281/zenodo.24769503. GitHub's **"Cite this repository"** button (from [CITATION.cff](CITATION.cff)) gives the same citation in APA and BibTeX.
 
