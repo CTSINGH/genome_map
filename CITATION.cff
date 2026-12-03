@@ -11,6 +11,10 @@ authors:
     given-names: Thanil Singh
     orcid: "https://orcid.org/0009-0002-7879-4384"
     affiliation: "Institute of Advanced Study in Science and Technology, Guwahati, Assam, India-781025"
+  - family-names: Khan
+    given-names: Mojibur R.
+    orcid: "https://orcid.org/0000-0002-6909-1479"
+    affiliation: "Institute of Advanced Study in Science and Technology, Guwahati, Assam, India-781025"
 version: 1.0.0
 date-released: "2026-12-03"
 license: MIT
