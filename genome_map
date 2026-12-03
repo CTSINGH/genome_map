@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""
+genome_map - Proksee/CGView-style circular genome map in one command.
+
+Rings (outside -> inside):
+  contigs backbone | forward-strand features | reverse-strand features |
+  GC skew (+ green / - purple) | GC content (black) | Mbp scale
+
+Usage:
+  genome_map sample.gbk                         # -> sample_map.png
+  genome_map sample.gbk -t "Strain X" -o map.svg # SVG / PDF / PNG by extension
+  genome_map *.gbk                              # one map per GenBank file
+
+Input: GenBank from Prokka (.gbk) or Bakta (.gbff). Contigs are joined in file order.
+"""
+import argparse
+import io
+import os
+import re
+import sys
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+import numpy as np
+from Bio import SeqIO
+
+COLORS = {
+    "CDS": "#e68a00",
+    "tRNA": "#0033ff",
+    "rRNA": "#ff4d33",
+    "tmRNA": "#00a6a6",
+    "skew+": "#009900",
+    "skew-": "#990099",
+    "gc": "#000000",
+    "contig_a": "#c8c8c8",
+    "contig_b": "#808080",
+    "title": "#00008b",
+}
+
+# ring radii (axis runs 0..1)
+R = {
+    "backbone": (0.975, 0.995),
+    "fwd": (0.900, 0.965),
+    "rev": (0.830, 0.895),
+    "skew": (0.735, 0.085),     # (baseline, amplitude)
+    "gc": (0.600, 0.085),
+    "tick_out": 0.505,
+    "tick_label": 0.455,
+}
+
+
+def fixed_genbank(path):
+    """Rewrite LOCUS lines so Biopython accepts them (Prokka glues long
+    SPAdes contig names onto the length, e.g. 'NODE_1_..._cov_30.1157814 bp')."""
+    text = open(path).read()
+    out = []
+    for i, rec in enumerate(text.split("\n//")):
+        if "LOCUS" not in rec:
+            out.append(rec)
+            continue
+        origin = rec.split("ORIGIN", 1)[1] if "ORIGIN" in rec else ""
+        n = len(re.sub(r"[^A-Za-z]", "", origin))
+        rec = re.sub(r"^(\s*)LOCUS[^\n]*", lambda m: f"{m.group(1)}LOCUS       contig_{i + 1} {n} bp    DNA     linear   BCT",
+                     rec, count=1, flags=re.M)
+        out.append(rec)
+    return io.StringIO("\n//".join(out))
+
+
+def load(gbk):
+    seq_parts, feats, contigs = [], [], []
+    offset = 0
+    for rec in SeqIO.parse(fixed_genbank(gbk), "genbank"):
+        L = len(rec.seq)
+        contigs.append((offset, offset + L))
+        seq_parts.append(str(rec.seq).upper())
+        for f in rec.features:
+            if f.type not in ("CDS", "tRNA", "rRNA", "tmRNA"):
+                continue
+            s, e = int(f.location.start), int(f.location.end)
+            strand = f.location.strand if f.location.strand is not None else 1
+            feats.append((f.type, offset + s, offset + e, strand))
+        offset += L
+    if offset == 0:
+        sys.exit(f"ERROR: no sequence found in {gbk} (is it a GenBank file with ORIGIN?)")
+    return "".join(seq_parts), feats, contigs
+
+
+def sliding(seq, window, step):
+    """GC content and GC skew in sliding windows (circular)."""
+    L = len(seq)
+    arr = np.frombuffer(seq.encode(), dtype=np.uint8)
+    g = np.concatenate([arr == ord("G")] * 2).astype(np.int32)
+    c = np.concatenate([arr == ord("C")] * 2).astype(np.int32)
+    cg, cc = np.concatenate([[0], np.cumsum(g)]), np.concatenate([[0], np.cumsum(c)])
+    starts = np.arange(0, L, step)
+    ends = starts + window
+    G = cg[ends] - cg[starts]
+    C = cc[ends] - cc[starts]
+    centers = (starts + window / 2) % L
+    gc = (G + C) / window
+    with np.errstate(divide="ignore", invalid="ignore"):
+        skew = np.where(G + C > 0, (G - C) / (G + C), 0.0)
+    order = np.argsort(centers)
+    return centers[order], gc[order], skew[order]
+
+
+def theta(pos, L):
+    return 2 * np.pi * np.asarray(pos) / L
+
+
+def draw_bars(ax, items, L, r0, r1, min_deg=0.08):
+    """items: list of (start, end, color)."""
+    if not items:
+        return
+    s = np.array([i[0] for i in items], float)
+    e = np.array([i[1] for i in items], float)
+    w = np.maximum(theta(e - s, L), np.deg2rad(min_deg))
+    ax.bar(theta(s, L), r1 - r0, width=w, bottom=r0, align="edge",
+           color=[i[2] for i in items], edgecolor="none", linewidth=0)
+
+
+def draw_plot(ax, x, vals, base, amp, pos_color, neg_color=None):
+    v = vals / (np.max(np.abs(vals)) or 1) * amp
+    th = theta(x, draw_plot.L)
+    th = np.append(th, th[0] + 2 * np.pi)
+    v = np.append(v, v[0])
+    r = base + v
+    if neg_color is None:
+        ax.fill_between(th, base, r, color=pos_color, linewidth=0)
+    else:
+        ax.fill_between(th, base, r, where=v >= 0, interpolate=True, color=pos_color, linewidth=0)
+        ax.fill_between(th, base, r, where=v < 0, interpolate=True, color=neg_color, linewidth=0)
+
+
+def nice_step(L):
+    for s in (1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6):
+        if L / s <= 16:
+            return int(s)
+    return int(1e7)
+
+
+def fmt(pos):
+    if pos >= 1e6 or pos == 0:
+        return f"{pos / 1e6:.1f} Mbp"
+    return f"{pos / 1e6:.1f} Mbp" if pos >= 1e5 else f"{pos / 1e3:.0f} kbp"
+
+
+def make_map(gbk, out, title, window, step, dpi):
+    seq, feats, contigs = load(gbk)
+    L = len(seq)
+    window = window or max(500, int(round(L / 500, -2)))
+    step = step or max(100, window // 5)
+    draw_plot.L = L
+
+    fig = plt.figure(figsize=(12, 12))
+    ax = fig.add_axes([0.08, 0.08, 0.84, 0.84], projection="polar")
+    ax.set_theta_zero_location("N")
+    ax.set_theta_direction(-1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    # contig backbone (alternating greys)
+    draw_bars(ax, [(s, e, COLORS["contig_a"] if i % 2 == 0 else COLORS["contig_b"])
+                   for i, (s, e) in enumerate(contigs)], L, *R["backbone"], min_deg=0)
+
+    # features: CDS first, RNAs on top
+    for strand, key in ((1, "fwd"), (-1, "rev")):
+        for ftype in ("CDS", "tmRNA", "rRNA", "tRNA"):
+            items = [(s, e, COLORS[ftype]) for t, s, e, st in feats if t == ftype and st == strand]
+            draw_bars(ax, items, L, *R[key], min_deg=0.08 if ftype == "CDS" else 0.25)
+
+    # GC skew and GC content
+    x, gc, skew = sliding(seq, window, step)
+    draw_plot(ax, x, skew, *R["skew"], COLORS["skew+"], COLORS["skew-"])
+    draw_plot(ax, x, gc - gc.mean(), *R["gc"], COLORS["gc"])
+
+    # scale ticks
+    major = nice_step(L)
+    minor = major // 4 if major % 4 == 0 else major // 5
+    for p in range(0, L, minor):
+        if 0 < L - p < minor / 2:      # too close to the start tick
+            continue
+        is_major = p % major == 0
+        t = theta(p, L)
+        ax.plot([t, t], [R["tick_out"] - (0.022 if is_major else 0.010), R["tick_out"]],
+                color="black", lw=1.0 if is_major else 0.6)
+        if is_major and p > 0 and L - p > major / 2:
+            r_lab = R["tick_label"] - 0.055 * abs(np.sin(t))   # keep wide labels clear of ticks
+            ax.text(t, r_lab, fmt(p), ha="center", va="center", fontsize=11)
+
+    # legend + title
+    present = {t for t, *_ in feats}
+    handles = [Patch(color=COLORS["skew+"], label="GC Skew+"),
+               Patch(color=COLORS["skew-"], label="GC Skew-"),
+               Patch(color=COLORS["gc"], label="GC Content")]
+    handles += [Patch(color=COLORS[t], label=t) for t in ("CDS", "tRNA", "tmRNA", "rRNA") if t in present]
+    fig.legend(handles=handles, loc="upper right", frameon=False, fontsize=13,
+               handlelength=1.0, handleheight=1.0, borderaxespad=0.8)
+    fig.text(0.5, 0.035, title, ha="center", va="center", fontsize=26, color=COLORS["title"])
+
+    fig.savefig(out, dpi=dpi, facecolor="white")
+    plt.close(fig)
+
+    n = {t: sum(1 for f in feats if f[0] == t) for t in ("CDS", "tRNA", "rRNA", "tmRNA")}
+    gc_pct = (seq.count("G") + seq.count("C")) / L * 100
+    print(f"{out}: {L:,} bp, {len(contigs)} contigs, GC {gc_pct:.2f}%, "
+          + ", ".join(f"{k} {v}" for k, v in n.items() if v)
+          + f" (window {window} bp, step {step} bp)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("gbk", nargs="+", help="GenBank file(s) from Prokka/Bakta")
+    ap.add_argument("-o", "--out", help="output file (.png/.svg/.pdf); only with one input")
+    ap.add_argument("-t", "--title", help="title under the map (default: file name)")
+    ap.add_argument("-w", "--window", type=int, help="GC window size in bp (default: genome/500)")
+    ap.add_argument("-s", "--step", type=int, help="GC step size in bp (default: window/5)")
+    ap.add_argument("--dpi", type=int, default=300)
+    a = ap.parse_args()
+    if a.out and len(a.gbk) > 1:
+        ap.error("-o can only be used with a single input file")
+    for g in a.gbk:
+        name = os.path.splitext(os.path.basename(g))[0]
+        out = a.out or os.path.join(os.path.dirname(g) or ".", f"{name}_map.png")
+        make_map(g, out, a.title or name, a.window, a.step, a.dpi)
+
+
+if __name__ == "__main__":
+    main()

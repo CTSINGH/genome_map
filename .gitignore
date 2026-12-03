@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*_map.png
+*_map.svg
+*_map.pdf
+*.gbk
+*.gbff
