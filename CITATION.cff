@@ -16,6 +16,14 @@ authors:
     orcid: "https://orcid.org/0000-0002-6909-1479"
     affiliation: "Institute of Advanced Study in Science and Technology, Guwahati, Assam, India-781025"
 version: 1.0.0
+doi: 10.5281/zenodo.24769503
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24769503
+    description: "Concept DOI (all versions)"
+  - type: doi
+    value: 10.5281/zenodo.24769504
+    description: "DOI for v1.0.0"
 date-released: "2026-12-03"
 license: MIT
 repository-code: "https://github.com/CTSINGH/genome_map"
