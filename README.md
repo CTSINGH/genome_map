@@ -64,7 +64,7 @@ Ordering contigs against a closed reference first (for example with [RagTag](htt
 
 ## Citation
 
-If you use `genome_map` in a publication, please cite this repository and the underlying tools:
+If you use `genome_map` in a publication, please cite it using the **"Cite this repository"** button on GitHub (generated from [CITATION.cff](CITATION.cff)), together with the underlying tools:
 
 - Cock PJA *et al.* (2009) Biopython: freely available Python tools for computational molecular biology and bioinformatics. *Bioinformatics* 25(11):1422–1423.
 - Hunter JD (2007) Matplotlib: a 2D graphics environment. *Computing in Science & Engineering* 9(3):90–95.

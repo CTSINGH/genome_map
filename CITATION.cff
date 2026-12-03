@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use genome_map, please cite it as below."
+type: software
+title: "genome_map: Proksee/CGView-style circular genome maps from GenBank files"
+abstract: >-
+  genome_map draws circular genome maps (contigs, CDS/tRNA/tmRNA/rRNA by
+  strand, GC skew and GC content) from Prokka or Bakta GenBank annotations
+  in a single command, producing publication-ready PNG, SVG or PDF figures.
+authors:
+  - family-names: Chingtham
+    given-names: Thanil Singh
+    orcid: "https://orcid.org/0009-0002-7879-4384"
+    affiliation: "Institute of Advanced Study in Science and Technology, Guwahati, Assam, India-781025"
+version: 1.0.0
+date-released: "2026-12-03"
+license: MIT
+repository-code: "https://github.com/CTSINGH/genome_map"
+keywords:
+  - bioinformatics
+  - genomics
+  - genome visualization
+  - circular genome map
+  - prokka
+  - bakta
+  - bacterial genomics
